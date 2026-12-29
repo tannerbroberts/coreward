@@ -1,0 +1,39 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="description" content="Coreward: a free and open source roguelike tower defense. No ads, no purchases, no accounts." />
+    <meta name="theme-color" content="#0d1a1c" />
+    <title>Coreward</title>
+    <link rel="manifest" href="/manifest.webmanifest" />
+    <link rel="icon" href="/icon.svg" type="image/svg+xml" />
+    <link rel="apple-touch-icon" href="/icon-192.png" />
+  </head>
+  <body>
+    <main id="game">
+      <div id="arena"></div>
+      <div id="hud" hidden>
+        <div class="top">
+          <div class="wave"><strong id="wave"></strong><span id="clock"></span></div>
+          <div class="controls">
+            <button id="mute" type="button"></button>
+            <button id="speed" type="button" aria-label="Game speed"></button>
+            <button id="pause" type="button">Pause</button>
+          </div>
+        </div>
+        <div id="boss" hidden>
+          <div class="boss-line"><strong id="boss-name"></strong><span id="boss-weak"></span></div>
+          <div class="meter boss-meter"><i id="boss-fill"></i></div>
+        </div>
+        <div class="bottom">
+          <div class="meter-row"><span>Wall</span><div class="meter hull-meter"><i id="hull-fill"></i></div><b id="hull"></b></div>
+          <div class="meter-row"><span id="level"></span><div class="meter xp-meter"><i id="xp-fill"></i></div><b id="kills"></b></div>
+        </div>
+      </div>
+      <div id="banner" aria-live="polite"></div>
+      <section id="panel" hidden></section>
+    </main>
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>

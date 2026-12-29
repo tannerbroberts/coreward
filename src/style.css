@@ -1,0 +1,78 @@
+:root {
+  --ground: #0d1a1c;
+  --raised: #16282b;
+  --line: #2d464a;
+  --text: #ecf2e8;
+  --quiet: #9db3b0;
+  --accent: #f2c14e;
+  --danger: #ef6461;
+  color-scheme: dark;
+  font-family: "Avenir Next", "Segoe UI", Roboto, system-ui, sans-serif;
+}
+* { box-sizing: border-box; }
+html, body { margin: 0; height: 100%; background: #081112; color: var(--text); overflow: hidden; }
+body { display: grid; place-items: center; }
+[hidden] { display: none !important; }
+#game {
+  position: relative;
+  width: min(100vw, calc(100dvh * 9 / 16));
+  aspect-ratio: 9 / 16;
+  background: var(--ground);
+  overflow: hidden;
+  container-type: size;
+  user-select: none;
+  -webkit-user-select: none;
+}
+#arena { position: absolute; inset: 0; }
+#arena canvas { display: block; width: 100%; height: 100%; touch-action: none; }
+button { font: inherit; color: inherit; cursor: pointer; }
+button:focus-visible, a:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
+
+#hud { position: absolute; inset: 0; pointer-events: none; font-size: max(12px, 2.6cqw); }
+.top { display: flex; justify-content: space-between; align-items: center; padding: 2cqw 2.5cqw; background: var(--ground); }
+.wave { display: flex; flex-direction: column; font-variant-numeric: tabular-nums; }
+.wave strong { font-size: 1.4em; }
+.wave span { color: var(--quiet); }
+.controls { display: flex; gap: 6px; pointer-events: auto; }
+.controls button { min-width: 44px; min-height: 44px; padding: 0 12px; background: var(--raised); border: 1px solid var(--line); border-radius: 8px; }
+#boss { padding: 0 2.5cqw 2cqw; background: var(--ground); border-bottom: 1px solid var(--line); }
+.boss-line { display: flex; justify-content: space-between; margin-bottom: 4px; }
+.meter { height: 9px; flex: 1; background: #081112; border: 1px solid var(--line); border-radius: 3px; overflow: hidden; }
+.meter i { display: block; height: 100%; transform-origin: left; }
+.boss-meter i { background: var(--danger); }
+.hull-meter i { background: #7cc79a; }
+.hull-meter.low i { background: var(--danger); }
+.xp-meter i { background: var(--accent); }
+.bottom { position: absolute; left: 2.5cqw; right: 2.5cqw; bottom: 1.6cqw; display: grid; gap: 3px; }
+.meter-row { display: flex; align-items: center; gap: 8px; font-variant-numeric: tabular-nums; }
+.meter-row span { min-width: 4.6em; color: var(--quiet); }
+.meter-row b { min-width: 5.4em; text-align: right; font-weight: 600; }
+
+#banner { position: absolute; top: 27%; width: 100%; text-align: center; font-size: 8cqw; font-weight: 700; opacity: 0; pointer-events: none; }
+#banner.show { animation: banner 1.7s ease-out; }
+@keyframes banner { 0% { opacity: 0; } 12%, 65% { opacity: 1; } 100% { opacity: 0; } }
+
+#panel { position: absolute; inset: 0; padding: 5cqw; overflow-y: auto; background: rgb(8 17 18 / 86%); font-size: max(14px, 3.1cqw); line-height: 1.45; display: flex; flex-direction: column; gap: 14px; }
+#panel > :first-child { margin-top: auto; }
+#panel > :last-child { margin-bottom: auto; }
+#panel h1 { margin: 0; font-size: 14cqw; line-height: 1; letter-spacing: -0.03em; }
+#panel h2 { margin: 0; font-size: 1.9em; line-height: 1.15; }
+#panel h3 { margin: 6px 0 0; font-size: 1.1em; }
+#panel p { margin: 0; max-width: 60ch; }
+.quiet { color: var(--quiet); }
+.row { display: flex; flex-wrap: wrap; gap: 10px; }
+.action { min-height: 48px; padding: 0 20px; border-radius: 8px; border: 1px solid var(--line); background: var(--raised); font-weight: 600; }
+.action.primary { background: var(--accent); color: #1c1503; border-color: var(--accent); }
+.action:disabled { opacity: 0.45; cursor: default; }
+.card { display: grid; gap: 3px; width: 100%; min-height: 84px; padding: 14px 16px; text-align: left; background: var(--raised); border: 2px solid var(--type, var(--line)); border-radius: 10px; }
+.card:hover { background: #1d3438; }
+.card strong { font-size: 1.25em; }
+.card .kind { color: var(--type, var(--quiet)); font-weight: 600; }
+.types { display: flex; flex-wrap: wrap; gap: 6px 16px; }
+.type { color: var(--type); font-weight: 600; }
+table { width: 100%; border-collapse: collapse; }
+th, td { padding: 7px 8px 7px 0; text-align: left; vertical-align: top; border-top: 1px solid var(--line); }
+th { color: var(--quiet); font-weight: 600; border: 0; }
+td.number { text-align: right; padding-right: 0; font-variant-numeric: tabular-nums; }
+a { color: var(--accent); }
+@media (prefers-reduced-motion: reduce) { #banner.show { animation-timing-function: step-end; } }
