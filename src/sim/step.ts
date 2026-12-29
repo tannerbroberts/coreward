@@ -2,10 +2,13 @@ import { ENEMIES } from '../content/enemies.ts'
 import { SKILLS } from '../content/skills.ts'
 import type { EnemyId, SkillId } from '../content/types.ts'
 import { openDraft } from './draft.ts'
+import { repairWall } from './effects.ts'
 import { nextRandom, randomBetween } from './rng.ts'
 import { ARENA, STEP, xpForLevel, type Enemy, type Well, type World } from './world.ts'
 
-const WEAK_MULTIPLIER = 1.6
+const THREAT_HP = 1.35
+const THREAT_DAMAGE = 1.15
+const THREAT_SPEED = 0.04
 const RESIST_MULTIPLIER = 0.5
 const SLUG_SPEED = 900
 const SLUG_RADIUS = 5
@@ -31,7 +34,7 @@ const isTargetable = (enemy: Enemy): boolean => enemy.hp > 0 && enemy.y > ARENA.
 
 const spawnEnemy = (world: World, id: EnemyId, x: number, y: number): void => {
   const def = ENEMIES[id]
-  const hp = def.hp * world.stage.hpGrowth ** (world.wave - 1)
+  const hp = def.hp * world.stage.hpScale * THREAT_HP ** world.threat * world.stage.hpGrowth ** (world.wave - 1)
   world.enemies.push({
     id: world.nextEnemyId++,
     def,
@@ -39,10 +42,11 @@ const spawnEnemy = (world: World, id: EnemyId, x: number, y: number): void => {
     y,
     hp,
     maxHp: hp,
-    damage: def.damage * world.stage.damageGrowth ** (world.wave - 1),
+    damage: def.damage * THREAT_DAMAGE ** world.threat * world.stage.damageGrowth ** (world.wave - 1),
     affinity: def.phases[0]!,
     attackTimer: def.attackInterval * 0.5,
     summonTimer: def.summons?.every ?? 0,
+    healTimer: def.heals?.every ?? 0,
     burn: 0,
     burnTime: 0,
     stunTime: 0,
@@ -52,6 +56,7 @@ const spawnEnemy = (world: World, id: EnemyId, x: number, y: number): void => {
 }
 
 const startWave = (world: World): void => {
+  if (world.wave > 0) repairWall(world, world.stats.waveRepair)
   world.wave += 1
   world.waveTime = 0
   const groups = world.stage.waves[world.wave - 1]!
@@ -93,7 +98,8 @@ const hurt = (world: World, enemy: Enemy, skill: SkillId, base: number, canCrit 
   const amount =
     base *
     world.stats.damage *
-    (weak ? WEAK_MULTIPLIER : 1) *
+    (weak ? world.stats.weakMultiplier : 1) *
+    (enemy.def.boss ? world.stats.bossDamage : 1) *
     (resisted ? RESIST_MULTIPLIER : 1) *
     (crit ? world.stats.critMultiplier : 1)
   world.damageDealt[skill] += Math.min(amount, enemy.hp)
@@ -316,9 +322,21 @@ const advanceEnemies = (world: World): void => {
         }
       }
     }
+    const { heals } = enemy.def
+    if (heals) {
+      enemy.healTimer -= STEP
+      if (enemy.healTimer <= 0) {
+        enemy.healTimer = heals.every
+        world.events.push({ kind: 'heal', x: enemy.x, y: enemy.y, radius: heals.radius })
+        for (const other of world.enemies) {
+          if (other.hp <= 0 || other === enemy || other.def.boss || distance(enemy, other) > heals.radius) continue
+          other.hp = Math.min(other.maxHp, other.hp + other.maxHp * heals.fraction)
+        }
+      }
+    }
     const stopY = ARENA.wallY - enemy.def.radius - enemy.def.range
     if (enemy.y < stopY) {
-      enemy.y = Math.min(stopY, enemy.y + enemy.def.speed * STEP)
+      enemy.y = Math.min(stopY, enemy.y + enemy.def.speed * (1 + THREAT_SPEED * world.threat) * STEP)
       const sway = Math.sin(world.time * 1.6 + enemy.drift) * (enemy.def.boss ? 4 : 11)
       enemy.x = clamp(enemy.x + sway * STEP, enemy.def.radius, ARENA.width - enemy.def.radius)
       continue
@@ -337,7 +355,8 @@ const collectDead = (world: World): void => {
   world.enemies = world.enemies.filter((enemy) => enemy.hp > 0)
   for (const enemy of dead) {
     world.kills += 1
-    world.xp += enemy.def.xp
+    world.xp += enemy.def.xp * world.stats.xpGain
+    repairWall(world, world.stats.killRepair)
     world.events.push({ kind: 'kill', x: enemy.x, y: enemy.y, radius: enemy.def.radius, boss: enemy.def.boss, color: enemy.affinity.weak[0] ?? null })
     const { splitsInto } = enemy.def
     for (let index = 0; index < (splitsInto?.count ?? 0); index++) {

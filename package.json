@@ -1,6 +1,6 @@
 {
   "name": "coreward",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "A free and open source roguelike tower defense",
   "license": "AGPL-3.0-or-later",
   "private": true,
@@ -10,7 +10,8 @@
     "typecheck": "tsc --noEmit",
     "build": "tsc --noEmit && vite build",
     "preview": "vite preview --host",
-    "balance": "node scripts/balance.ts"
+    "balance": "node scripts/balance.ts",
+    "career": "node scripts/career.ts"
   },
   "dependencies": {
     "pixi.js": "^8.24.0"

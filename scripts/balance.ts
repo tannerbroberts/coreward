@@ -1,41 +1,12 @@
-import { CARDS, CARD_BY_ID } from '../src/content/cards.ts'
-import { FIRST_STAGE } from '../src/content/stages.ts'
-import { pickCard } from '../src/sim/draft.ts'
-import { step } from '../src/sim/step.ts'
-import { createWorld, type World } from '../src/sim/world.ts'
-
-type Player = (world: World, roll: () => number) => string
-
-const randomPlayer: Player = (world, roll) => world.offer[Math.floor(roll() * world.offer.length)]!
-
-const sensiblePlayer: Player = (world) => {
-  const owned = CARDS.filter((card) => card.unlocks && world.owned[card.id]).length
-  const score = (id: string): number => {
-    const card = CARD_BY_ID.get(id)!
-    if (card.group === 'combo') return 10
-    if (card.unlocks) return owned < 2 ? 9 : 3
-    if (id === 'core-repair') return world.hull < world.stats.hullMax * 0.5 ? 8 : 0
-    if (/damage|rate|barrel|shells|chains/.test(id)) return 6
-    return 4
-  }
-  return [...world.offer].sort((a, b) => score(b) - score(a))[0]!
-}
+import { STAGES } from '../src/content/stages.ts'
+import { createWorld } from '../src/sim/world.ts'
+import { createRoll, playRun, randomPlayer, sensiblePlayer, type Player } from './players.ts'
 
 const runs = Number(process.argv[2] ?? 200)
 const players: Record<string, Player> = { random: randomPlayer, sensible: sensiblePlayer }
 
 for (const [name, choose] of Object.entries(players)) {
-  const worlds = Array.from({ length: runs }, (_, seed) => {
-    const world = createWorld(seed + 1, FIRST_STAGE)
-    let state = seed + 1
-    const roll = () => (state = (state * 48271) % 2147483647) / 2147483647
-    while (world.phase !== 'won' && world.phase !== 'lost') {
-      if (world.phase === 'draft') pickCard(world, choose(world, roll))
-      else step(world)
-      world.events.length = 0
-    }
-    return world
-  })
+  const worlds = Array.from({ length: runs }, (_, seed) => playRun(createWorld(seed + 1, STAGES[0]!), choose, createRoll(seed + 1)))
   const wins = worlds.filter((world) => world.phase === 'won')
   const mean = (values: number[]) => values.reduce((sum, value) => sum + value, 0) / Math.max(1, values.length)
   const losses = new Map<number, number>()

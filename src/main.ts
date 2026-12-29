@@ -1,19 +1,21 @@
 import './style.css'
 import { DAMAGE_TYPES } from './content/skills.ts'
-import { FIRST_STAGE } from './content/stages.ts'
+import { STAGE_BY_ID } from './content/stages.ts'
+import { bankProgress, emptyHaul, isStageOpen, isThreatOpen, loadoutFor, type Haul } from './meta/progress.ts'
 import { pickCard, rerollDraft } from './sim/draft.ts'
 import { step } from './sim/step.ts'
 import { ARENA, STEP, createWorld, xpForLevel, type World } from './sim/world.ts'
-import { draftPanel, formatTime, guidePanel, pausePanel, resultPanel, titlePanel } from './view/panels.ts'
+import { backupPanel, basePanel, chipsPanel, workshopPanel, type BaseActions } from './view/base.ts'
+import { draftPanel, formatTime, guidePanel, pausePanel, resultPanel } from './view/panels.ts'
 import { createRenderer } from './view/renderer.ts'
 import { createSound } from './view/sound.ts'
+import { loadSave, storeSave } from './view/storage.ts'
 
-const BEST_KEY = 'coreward.best'
 const SPEEDS = [1, 2, 3]
 const MAX_FRAME = 0.1
 const DRAFT_GUARD_MS = 250
 
-type Screen = 'title' | 'guide' | 'run' | 'paused' | 'result'
+type Screen = 'base' | 'guide' | 'run' | 'paused' | 'result'
 
 const find = <T extends HTMLElement = HTMLElement>(id: string): T => document.getElementById(id) as T
 const panel = find('panel')
@@ -28,42 +30,71 @@ const linkedSeed = (): number | null => {
   return raw !== null && /^\d{1,9}$/.test(raw) ? Number(raw) : null
 }
 
-let screen: Screen = 'title'
-let world: World = createWorld(linkedSeed() ?? freshSeed(), FIRST_STAGE)
+let screen: Screen = 'base'
+let save = loadSave()
+let haul: Haul = emptyHaul()
+let nextSeed = linkedSeed()
+let world: World = createWorld(0, STAGE_BY_ID.get(save.stage)!)
 let speedIndex = 0
 let backlog = 0
 let draftOpenedAt = 0
 
-const show = (children: (Node | string)[]): void => {
+const show = (children: (Node | string)[], keepScroll = false): void => {
+  const scroll = keepScroll ? panel.scrollTop : 0
   panel.replaceChildren(...children)
+  banner.classList.remove('show')
   panel.hidden = false
-  panel.scrollTop = 0
+  panel.scrollTop = scroll
 }
 
-const bestText = (): string | null => {
-  const best = Number(localStorage.getItem(BEST_KEY) ?? 0)
-  if (best === 0) return null
-  return best > FIRST_STAGE.waves.length ? 'You have held the wall.' : `Your best: wave ${best}.`
+const chooseLinkedStage = (): void => {
+  const query = new URLSearchParams(location.search)
+  const stage = STAGE_BY_ID.get(query.get('stage') ?? '')
+  const threat = Number(query.get('threat') ?? 0)
+  if (!stage || !isStageOpen(save, stage) || !Number.isInteger(threat) || threat < 0 || !isThreatOpen(save, stage, threat)) return
+  save.stage = stage.id
+  save.threat = threat
 }
 
-const recordBest = (): void => {
-  const reached = world.phase === 'won' ? FIRST_STAGE.waves.length + 1 : world.wave
-  if (reached > Number(localStorage.getItem(BEST_KEY) ?? 0)) localStorage.setItem(BEST_KEY, String(reached))
-}
-
-const openTitle = (): void => {
-  screen = 'title'
+const openBasePage = (build: typeof basePanel, keepScroll = false): void => {
+  const refresh = (): void => {
+    storeSave(save)
+    openBasePage(build, true)
+  }
+  const actions: BaseActions = {
+    onStart: () => startRun(),
+    onWorkshop: () => openBasePage(workshopPanel),
+    onChips: () => openBasePage(chipsPanel),
+    onEnemies: () => openGuide(openBase),
+    onBackup: () => openBasePage(backupPanel),
+    onBase: openBase,
+    onChange: refresh,
+    onRestore: (restored) => {
+      save = restored
+      storeSave(save)
+      openBase()
+    },
+  }
+  screen = 'base'
   hud.hidden = true
-  show(titlePanel(bestText(), () => startRun(world.seed), () => openGuide(openTitle)))
+  show(build(save, actions), keepScroll)
 }
+
+const openBase = (): void => openBasePage(basePanel)
 
 const openGuide = (onBack: () => void): void => {
   screen = 'guide'
   show(guidePanel(onBack))
 }
 
-const startRun = (seed: number): void => {
-  world = createWorld(seed, FIRST_STAGE)
+const startRun = (): void => {
+  const stage = STAGE_BY_ID.get(save.stage)!
+  const threat = isThreatOpen(save, stage, save.threat) ? save.threat : 0
+  world = createWorld(nextSeed ?? freshSeed(), stage, loadoutFor(save, threat))
+  nextSeed = null
+  haul = emptyHaul()
+  save.runs += 1
+  storeSave(save)
   renderer.reset()
   sound.wake()
   backlog = 0
@@ -91,8 +122,13 @@ const resume = (): void => {
 }
 
 const endRun = (): void => {
+  bank()
   world.phase = 'lost'
   openResult()
+}
+
+const bank = (): void => {
+  if (bankProgress(save, haul, world, Math.random)) storeSave(save)
 }
 
 const showDraft = (): void => {
@@ -115,7 +151,7 @@ const reroll = (): void => {
 }
 
 const shareSeed = async (button: HTMLButtonElement): Promise<void> => {
-  const link = `${location.origin}/?seed=${world.seed}`
+  const link = `${location.origin}/?seed=${world.seed}&stage=${world.stage.id}&threat=${world.threat}`
   try {
     await navigator.clipboard.writeText(link)
     button.textContent = 'Copied'
@@ -125,10 +161,14 @@ const shareSeed = async (button: HTMLButtonElement): Promise<void> => {
 }
 
 const openResult = (): void => {
-  recordBest()
   screen = 'result'
   hud.hidden = true
-  show(resultPanel(world, () => startRun(freshSeed()), () => startRun(world.seed), (button) => void shareSeed(button)))
+  show(resultPanel(world, haul, save, {
+    onAgain: startRun,
+    onBase: openBase,
+    onWorkshop: () => openBasePage(workshopPanel),
+    onShare: (button) => void shareSeed(button),
+  }))
 }
 
 const announce = (text: string): void => {
@@ -149,7 +189,7 @@ const setFill = (id: string, fraction: number): void => {
 const refreshHud = (): void => {
   setText('wave', `Wave ${Math.max(1, world.wave)} of ${world.stage.waves.length}`)
   setText('clock', formatTime(world.time))
-  setText('hull', `${Math.ceil(world.hull)} / ${world.stats.hullMax}`)
+  setText('hull', `${Math.ceil(world.hull)} / ${Math.round(world.stats.hullMax)}`)
   setText('level', `Level ${world.level}`)
   setText('kills', `Kills ${world.kills}`)
   setText('speed', `${SPEEDS[speedIndex]}x`)
@@ -180,6 +220,7 @@ const advance = (elapsed: number): void => {
     backlog -= STEP
   }
   flushEvents()
+  bank()
   if (world.phase === 'draft') {
     backlog = 0
     showDraft()
@@ -232,5 +273,6 @@ document.addEventListener('keydown', (event) => {
   if (event.key === 'm') sound.toggle()
 })
 
-openTitle()
+chooseLinkedStage()
+openBase()
 if (import.meta.env.PROD && 'serviceWorker' in navigator) void navigator.serviceWorker.register('/sw.js')

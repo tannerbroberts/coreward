@@ -135,6 +135,8 @@ export const createRenderer = async (host: HTMLElement): Promise<Renderer> => {
         shake = Math.max(shake, 0.35)
         burst(event.x, ARENA.wallY, '#ef6461', 5, 110)
         if (event.ranged) addFlash(0.2, (graphics, strength) => graphics.moveTo(event.x, event.fromY).lineTo(event.x, ARENA.wallY).stroke({ width: 3, color: '#ef6461', alpha: strength }))
+      } else if (event.kind === 'heal') {
+        addFlash(0.4, (graphics, strength) => graphics.circle(event.x, event.y, event.radius * (1 - strength * 0.6)).stroke({ width: 3, color: '#7cc79a', alpha: strength }))
       } else if (event.kind === 'phase') {
         addFlash(0.5, (graphics, strength) => graphics.circle(event.x, event.y, 50 + (1 - strength) * 110).stroke({ width: 5, color: '#ffffff', alpha: strength }))
       }

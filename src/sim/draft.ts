@@ -1,5 +1,6 @@
 import { CARDS, CARD_BY_ID, COMBO_CARDS_NEEDED } from '../content/cards.ts'
 import type { CardDef, SkillId } from '../content/types.ts'
+import { applyEffects } from './effects.ts'
 import { nextRandom } from './rng.ts'
 import type { World } from './world.ts'
 
@@ -33,8 +34,9 @@ const dealOffer = (world: World): void => {
     offer.push(card)
     pool.splice(pool.indexOf(card), 1)
   }
-  const isFirstDraft = Object.keys(world.owned).length === 0
-  if (isFirstDraft) take(pool.filter((card) => card.unlocks))
+  const isFirstDraft = world.draftsTaken === 0
+  const unlocks = pool.filter((card) => card.unlocks)
+  if (isFirstDraft && unlocks.length > 0) take(unlocks)
   while (offer.length < OFFER_SIZE && pool.length > 0) take(pool)
   world.offer = offer.map((card) => card.id)
 }
@@ -54,11 +56,8 @@ export const pickCard = (world: World, id: string): void => {
   if (world.phase !== 'draft' || !world.offer.includes(id)) return
   const card = CARD_BY_ID.get(id)!
   world.owned[id] = (world.owned[id] ?? 0) + 1
-  for (const effect of card.effects) {
-    if (effect.stat === 'repair') world.hull = Math.min(world.stats.hullMax, world.hull + effect.value)
-    else if (effect.op === 'add') world.stats[effect.stat] += effect.value
-    else world.stats[effect.stat] *= effect.value
-  }
+  applyEffects(world, card.effects)
+  world.draftsTaken += 1
   world.draftsOwed -= 1
   world.offer = []
   if (world.draftsOwed > 0) openDraft(world)

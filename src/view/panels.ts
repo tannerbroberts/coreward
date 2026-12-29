@@ -1,28 +1,15 @@
 import { CARD_BY_ID } from '../content/cards.ts'
+import { CHIP_BY_ID } from '../content/chips.ts'
 import { ENEMIES } from '../content/enemies.ts'
 import { DAMAGE_TYPES, SKILLS, SKILL_IDS } from '../content/skills.ts'
 import type { CardDef, DamageType } from '../content/types.ts'
+import { nextGoal, type Haul } from '../meta/progress.ts'
+import type { Save } from '../meta/save.ts'
 import type { World } from '../sim/world.ts'
+import { affordableCount } from './base.ts'
+import { action, element, type Child } from './dom.ts'
 
-export const SOURCE_URL = 'https://github.com/tannerbroberts/coreward'
-
-type Child = Node | string
-
-export const element = (tag: string, className = '', ...children: Child[]): HTMLElement => {
-  const node = document.createElement(tag)
-  if (className) node.className = className
-  node.append(...children)
-  return node
-}
-
-export const action = (label: string, onPress: () => void, primary = false): HTMLButtonElement => {
-  const button = element('button', primary ? 'action primary' : 'action', label) as HTMLButtonElement
-  button.type = 'button'
-  button.addEventListener('click', onPress)
-  return button
-}
-
-const typeLabel = (type: DamageType): HTMLElement => {
+export const typeLabel = (type: DamageType): HTMLElement => {
   const label = element('span', 'type', DAMAGE_TYPES[type].name)
   label.style.setProperty('--type', DAMAGE_TYPES[type].color)
   return label
@@ -54,23 +41,6 @@ const cardButton = (world: World, id: string, index: number, onPick: (id: string
   return button
 }
 
-export const titlePanel = (best: string | null, onStart: () => void, onGuide: () => void): Child[] => {
-  const source = element('a', '', 'Source code') as HTMLAnchorElement
-  source.href = SOURCE_URL
-  source.target = '_blank'
-  source.rel = 'noopener'
-  return [
-    element('h1', '', 'Coreward'),
-    element('p', '', 'Hold the wall for 20 waves. Your weapons fire on their own. You choose what they become.'),
-    element('p', '', "An enemy's center shows the damage type that hurts it most. Its outline shows the type it resists."),
-    element('div', 'types', ...(Object.keys(DAMAGE_TYPES) as DamageType[]).map(typeLabel)),
-    element('p', 'quiet', 'Press and hold anywhere to aim the Railgun and Mortar yourself.'),
-    element('div', 'row', action('Start', onStart, true), action('Enemies', onGuide)),
-    ...(best ? [element('p', 'quiet', best)] : []),
-    element('p', 'quiet', 'Free software under the AGPL. No ads, purchases or accounts. ', source),
-  ]
-}
-
 export const guidePanel = (onBack: () => void): Child[] => {
   const table = element('table', '', element('tr', '', element('th', '', 'Enemy'), element('th', '', 'Weak to'), element('th', '', 'Resists')))
   for (const def of Object.values(ENEMIES)) {
@@ -99,25 +69,50 @@ const buildList = (world: World): HTMLElement => {
 
 export const pausePanel = (world: World, onResume: () => void, onGuide: () => void, onQuit: () => void): Child[] => [
   element('h2', '', 'Paused'),
-  element('h3', '', 'Your upgrades'),
+  element('h3', '', 'Upgrades this run'),
   buildList(world),
+  element('p', 'quiet', 'Rewards for waves you have cleared are already saved.'),
   element('div', 'row', action('Resume', onResume, true), action('Enemies', onGuide), action('End run', onQuit)),
 ]
 
-export const resultPanel = (world: World, onAgain: () => void, onSameSeed: () => void, onShare: (button: HTMLButtonElement) => void): Child[] => {
+const damageTable = (world: World): HTMLElement => {
   const total = Math.max(1, Object.values(world.damageDealt).reduce((sum, value) => sum + value, 0))
   const table = element('table', '', element('tr', '', element('th', '', 'Weapon'), element('th', '', 'Damage'), element('th', '', 'Share')))
   for (const skill of [...SKILL_IDS].sort((a, b) => world.damageDealt[b] - world.damageDealt[a])) {
     if (world.damageDealt[skill] === 0) continue
     table.append(element('tr', '', element('td', '', SKILLS[skill].name), element('td', '', Math.round(world.damageDealt[skill]).toLocaleString()), element('td', '', `${Math.round((world.damageDealt[skill] / total) * 100)}%`)))
   }
-  const share = action('Copy seed link', () => onShare(share))
+  return table
+}
+
+const chipNews = (chip: Haul['chips'][number]): string => {
+  if (!chip.leveled) return ' chip: 1 more copy'
+  return chip.level === 1 ? ': new chip' : ` chip: now level ${chip.level}`
+}
+
+const haulList = (haul: Haul): HTMLElement => {
+  const list = element('ul', 'haul', element('li', '', element('strong', '', `+${haul.scrap} scrap`)))
+  if (haul.medal) list.append(element('li', 'gold', element('strong', '', 'New medal')))
+  for (const chip of haul.chips) list.append(element('li', '', element('strong', '', CHIP_BY_ID.get(chip.id)!.name), chipNews(chip)))
+  for (const stage of haul.openedStages) list.append(element('li', 'gold', element('strong', '', `${stage} is open`)))
+  if (haul.openedSlot) list.append(element('li', 'gold', element('strong', '', 'New chip slot')))
+  return list
+}
+
+export interface ResultActions { onBase: () => void; onAgain: () => void; onWorkshop: () => void; onShare: (button: HTMLButtonElement) => void }
+
+export const resultPanel = (world: World, haul: Haul, save: Save, actions: ResultActions): Child[] => {
+  const share = action('Copy seed link', () => actions.onShare(share))
+  const buyable = affordableCount(save)
   return [
-    element('h2', '', world.phase === 'won' ? 'The wall held' : `The wall fell on wave ${world.wave}`),
-    element('p', '', `${formatTime(world.time)} played, ${world.kills} enemies destroyed, level ${world.level}.`),
-    table,
-    element('h3', '', 'Your upgrades'),
+    element('h2', '', world.phase === 'won' ? 'The wall held' : `The wall fell on wave ${Math.max(1, world.wave)}`),
+    haulList(haul),
+    element('p', '', nextGoal(save)),
+    element('div', 'row', action(save.threat === world.threat ? 'Play again' : `Play threat ${save.threat}`, actions.onAgain, true), action(buyable > 0 ? `Workshop (${buyable} to buy)` : 'Workshop', actions.onWorkshop), action('Base', actions.onBase)),
+    element('p', 'quiet', `${world.stage.name}, threat ${world.threat}. ${formatTime(world.time)} played, ${world.kills} enemies destroyed, level ${world.level}.`),
+    damageTable(world),
+    element('h3', '', 'Upgrades this run'),
     buildList(world),
-    element('div', 'row', action('New run', onAgain, true), action('Retry this seed', onSameSeed), share),
+    element('div', 'row', share),
   ]
 }

@@ -47,7 +47,7 @@ export const createSound = () => {
     },
     play,
     consume: (events: WorldEvent[]): void => {
-      for (const event of events) if (event.kind !== 'hit') play(event.kind)
+      for (const event of events) if (event.kind !== 'hit' && event.kind !== 'heal') play(event.kind)
     },
     isMuted: (): boolean => muted,
     toggle: (): void => {
